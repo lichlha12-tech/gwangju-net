@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><title>잠긴 페이지</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#eef1f4;font-family:system-ui,"Noto Sans KR",sans-serif;color:#1b1b1b}form{box-sizing:border-box;width:min(92vw,360px);background:#fff;border-radius:14px;padding:24px 20px;box-shadow:0 6px 24px rgba(0,0,0,.14)}h1{font-size:20px;margin:0 0 14px}input[type=password]{width:100%;box-sizing:border-box;height:50px;font-size:18px;border:1px solid #888;border-radius:8px;padding:0 12px}label.r{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}label.r input{width:20px;height:20px}button{width:100%;height:50px;border:0;border-radius:8px;background:#0b57d0;color:#fff;font-size:17px;font-weight:700}button:disabled{background:#7a8794}p{margin:12px 0 0;font-size:14.5px;line-height:1.5;min-height:22px}p.e{color:#b3261e}</style></head>
+<body><form><h1>비밀번호를 넣어 주세요</h1><input type="password" id="pw" aria-label="비밀번호" autocomplete="current-password" autofocus><label class="r"><input type="checkbox" id="rm">이 기기에서 기억하기</label><button>열기</button><p id="m" role="status"></p></form>
+<script>(function(){
+const $=s=>document.querySelector(s),msg=(t,e)=>{$("#m").textContent=t;$("#m").className=e?"e":"";};let buf=null;
+const db=()=>new Promise((r,j)=>{const q=indexedDB.open("gwlock",1);q.onupgradeneeded=()=>q.result.createObjectStore("k");q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
+const kv=async(m,...a)=>{const d=await db();return new Promise((r,j)=>{const q=d.transaction("k",m==="get"?"readonly":"readwrite").objectStore("k")[m](...a);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});};
+async function load(){if(buf)return buf;const r=await fetch("data.bin",{cache:"no-cache"});if(!r.ok)throw new Error("net");return buf=new Uint8Array(await r.arrayBuffer());}
+async function derive(p,salt){const b=await crypto.subtle.importKey("raw",new TextEncoder().encode(p.toLowerCase().replace(/[^a-z0-9]/g,"")),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:600000},b,{name:"AES-GCM",length:256},false,["decrypt"]);}
+async function open_(key,b){const z=await crypto.subtle.decrypt({name:"AES-GCM",iv:b.subarray(16,28)},key,b.subarray(28));return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text();}
+function show(h){document.open();document.write(h);document.close();}
+$("form").onsubmit=async e=>{e.preventDefault();const p=$("#pw").value,rm=$("#rm").checked,bt=$("button");if(!p)return;bt.disabled=true;msg("관망도를 여는 중입니다.");let b;try{b=await load();}catch(x){bt.disabled=false;msg("자료를 받지 못했습니다. 인터넷 연결을 확인해 주세요.",1);return;}
+ let h;try{const k=await derive(p,b.subarray(0,16));h=await open_(k,b);if(rm)try{await kv("put",k,"key");}catch(x){}}catch(x){bt.disabled=false;msg("비밀번호가 맞지 않습니다. 다시 넣어 주세요.",1);$("#pw").select();return;}show(h);};
+(async()=>{let k;try{k=await kv("get","key");}catch(x){}if(!k)return;msg("관망도를 여는 중입니다.");try{const b=await load();show(await open_(k,b));}catch(x){if(x&&x.name==="OperationError")try{await kv("delete","key");}catch(y){}msg("비밀번호를 다시 넣어 주세요.");}})();
+})();</script></body></html>
